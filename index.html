@@ -660,12 +660,12 @@
 
         // 사용자 제공 Firebase Web Config
         const firebaseConfig = {
-            apiKey: "AIzaSyB6DtkPjDt_Ica8UEwmFwMLo4qOG7TdFQU",
-            authDomain: "board-3770c.firebaseapp.com",
-            projectId: "board-3770c",
-            storageBucket: "board-3770c.firebasestorage.app",
-            messagingSenderId: "144368007448",
-            appId: "1:144368007448:web:7f0f65e7c405a2e9dc466d"
+            apiKey: "AIzaSyAmTxVDX-lEJ3FuJJlJkwTOusDcIIa4i20",
+            authDomain: "white-c628e.firebaseapp.com",
+            projectId: "white-c628e",
+            storageBucket: "white-c628e.firebasestorage.app",
+            messagingSenderId: "677736225104",
+            appId: "1:677736225104:web:15e2d4e56be67a79073455"
         };
 
         // Firebase 초기화
@@ -674,7 +674,7 @@
         const db = getFirestore(app);
 
         // 표준 Firestore 경로 및 상태
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'board-3770c';
+        const appId = typeof __app_id !== 'undefined' ? __app_id : firebaseConfig.projectId;
         const feedbackCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'feedbacks');
 
         const feedbackForm = document.getElementById('feedbackForm');
