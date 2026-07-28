@@ -686,19 +686,24 @@
 
         let isAuthReady = false;
 
-        // 익명 인증 완료 후 Firestore 작업 수행
+        // 유연한 익명 인증 및 Firestore 초기화
         async function initAuth() {
             try {
                 if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
                     await signInWithCustomToken(auth, __initial_auth_token);
                 } else {
-                    await signInAnonymously(auth);
+                    try {
+                        await signInAnonymously(auth);
+                    } catch (authErr) {
+                        console.warn("Firebase 익명 로그인 미활성화 또는 오류 (미인증 상태로 Firestore 연결 시도):", authErr);
+                    }
                 }
+            } catch (error) {
+                console.warn("Firebase 로그인 연결 오류:", error);
+            } finally {
+                // 인증 성공 여부와 관계없이 Firestore 연결 시도
                 isAuthReady = true;
                 subscribeFeedbacks();
-            } catch (error) {
-                console.error("Firebase 인증 실패:", error);
-                feedbackList.innerHTML = `<p class="text-xs text-red-500 text-center py-4">게시판 접속 실패 (인증 오류)</p>`;
             }
         }
 
@@ -718,7 +723,14 @@
                 renderFeedbackList(posts);
             }, (error) => {
                 console.error("Firestore 수신 오류:", error);
-                feedbackList.innerHTML = `<p class="text-xs text-red-500 text-center py-4">의견 목록을 불러오지 못했습니다.</p>`;
+                feedbackList.innerHTML = `
+                    <div class="text-center py-6 px-4 bg-red-50 rounded-xl border border-red-200 space-y-1">
+                        <p class="text-xs text-red-600 font-bold"><i class="fa-solid fa-circle-exclamation mr-1"></i> 게시판 접속 실패 (Firebase 권한 설정 필요)</p>
+                        <p class="text-[11px] text-red-500 leading-normal">
+                            Firebase 콘솔에서 <b>Authentication > 익명 로그인</b> 활성화 또는 <b>Firestore Database 보안 규칙</b>(테스트 모드)을 확인해 주세요.
+                        </p>
+                    </div>
+                `;
             });
         }
 
@@ -762,10 +774,6 @@
             const content = feedbackContentInput.value.trim();
 
             if (!author || !content) return;
-            if (!isAuthReady) {
-                alert("게시판 연결을 초기화하는 중입니다. 잠시 후 다시 시도해주세요.");
-                return;
-            }
 
             submitFeedbackBtn.disabled = true;
             submitFeedbackBtn.innerHTML = `<i class="fa-solid fa-spinner animate-spin"></i> <span>등록 중...</span>`;
@@ -781,7 +789,7 @@
                 feedbackContentInput.value = '';
             } catch (err) {
                 console.error("의견 등록 실패:", err);
-                alert("의견을 등록하는 중에 오류가 발생했습니다.");
+                alert("의견 등록에 실패했습니다. Firebase 콘솔에서 Firestore 규칙(allow read, write: if true;) 또는 익명 로그인이 활성화되어 있는지 확인해 주세요.");
             } finally {
                 submitFeedbackBtn.disabled = false;
                 submitFeedbackBtn.innerHTML = `<i class="fa-solid fa-paper-plane"></i> <span>의견 등록하기</span>`;
