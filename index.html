@@ -288,6 +288,44 @@
 
         </section>
 
+        <!-- 사용자 의견 게시판 섹션 -->
+        <section class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-5">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 class="font-bold text-slate-800 text-base flex items-center gap-2">
+                    <i class="fa-solid fa-comments text-emerald-500"></i>
+                    사용자 한줄 의견 & 후기 게시판
+                </h3>
+                <span id="feedbackCount" class="text-xs bg-emerald-100 text-emerald-700 font-semibold px-2.5 py-1 rounded-full">
+                    불러오는 중...
+                </span>
+            </div>
+
+            <!-- 의견 작성 폼 -->
+            <form id="feedbackForm" class="space-y-3 bg-slate-50 p-4 rounded-xl border border-slate-200/70">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <input type="text" id="feedbackAuthor" placeholder="작성자 이름 (닉네임)" required
+                        class="px-3.5 py-2.5 rounded-lg text-xs border border-slate-300 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 bg-white">
+                    <input type="text" id="feedbackContent" placeholder="식단 분석 후기나 개선할 점을 남겨주세요!" required
+                        class="sm:col-span-2 px-3.5 py-2.5 rounded-lg text-xs border border-slate-300 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 bg-white">
+                </div>
+                <div class="flex justify-end">
+                    <button type="submit" id="submitFeedbackBtn"
+                        class="bg-emerald-500 hover:bg-emerald-600 text-white font-bold px-5 py-2.5 rounded-lg text-xs transition flex items-center gap-1.5 shadow-sm">
+                        <i class="fa-solid fa-paper-plane"></i>
+                        <span>의견 등록하기</span>
+                    </button>
+                </div>
+            </form>
+
+            <!-- 게시판 목록 영역 -->
+            <div id="feedbackList" class="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+                <div class="text-center py-6 text-slate-400 text-xs">
+                    <i class="fa-solid fa-spinner animate-spin text-lg mb-2 block"></i>
+                    의견을 불러오고 있습니다...
+                </div>
+            </div>
+        </section>
+
         <!-- History Modal -->
         <div id="historyModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
             <div class="bg-white w-full max-w-lg rounded-2xl shadow-xl overflow-hidden max-h-[80vh] flex flex-col">
@@ -612,6 +650,153 @@
                 </div>
             `).join('');
         }
+    </script>
+
+    <!-- Firebase SDK Modules & Board Logic -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // 사용자 제공 Firebase Web Config
+        const firebaseConfig = {
+            apiKey: "AIzaSyB6DtkPjDt_Ica8UEwmFwMLo4qOG7TdFQU",
+            authDomain: "board-3770c.firebaseapp.com",
+            projectId: "board-3770c",
+            storageBucket: "board-3770c.firebasestorage.app",
+            messagingSenderId: "144368007448",
+            appId: "1:144368007448:web:7f0f65e7c405a2e9dc466d"
+        };
+
+        // Firebase 초기화
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        // 표준 Firestore 경로 및 상태
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'board-3770c';
+        const feedbackCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'feedbacks');
+
+        const feedbackForm = document.getElementById('feedbackForm');
+        const feedbackAuthorInput = document.getElementById('feedbackAuthor');
+        const feedbackContentInput = document.getElementById('feedbackContent');
+        const submitFeedbackBtn = document.getElementById('submitFeedbackBtn');
+        const feedbackList = document.getElementById('feedbackList');
+        const feedbackCount = document.getElementById('feedbackCount');
+
+        let isAuthReady = false;
+
+        // 익명 인증 완료 후 Firestore 작업 수행
+        async function initAuth() {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                isAuthReady = true;
+                subscribeFeedbacks();
+            } catch (error) {
+                console.error("Firebase 인증 실패:", error);
+                feedbackList.innerHTML = `<p class="text-xs text-red-500 text-center py-4">게시판 접속 실패 (인증 오류)</p>`;
+            }
+        }
+
+        // Firestore 실시간 목록 수신 (최신순 정렬)
+        function subscribeFeedbacks() {
+            if (!isAuthReady) return;
+
+            onSnapshot(feedbackCollectionRef, (snapshot) => {
+                const posts = [];
+                snapshot.forEach((doc) => {
+                    posts.push({ id: doc.id, ...doc.data() });
+                });
+
+                // 최신순 정렬 (createdAt 내림차순)
+                posts.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+                renderFeedbackList(posts);
+            }, (error) => {
+                console.error("Firestore 수신 오류:", error);
+                feedbackList.innerHTML = `<p class="text-xs text-red-500 text-center py-4">의견 목록을 불러오지 못했습니다.</p>`;
+            });
+        }
+
+        // 화면에 게시글 구현
+        function renderFeedbackList(posts) {
+            feedbackCount.innerText = `총 ${posts.length}개`;
+
+            if (posts.length === 0) {
+                feedbackList.innerHTML = `
+                    <div class="text-center py-8 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                        <p class="text-xs text-slate-400">아직 등록된 의견이 없습니다. 첫 번째 의견을 남겨보세요!</p>
+                    </div>
+                `;
+                return;
+            }
+
+            feedbackList.innerHTML = posts.map(post => {
+                const dateStr = post.createdAt 
+                    ? new Date(post.createdAt).toLocaleString('ko-KR', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+                    : '방금 전';
+
+                return `
+                    <div class="p-3.5 bg-slate-50 hover:bg-emerald-50/30 rounded-xl border border-slate-200/80 transition space-y-1">
+                        <div class="flex items-center justify-between">
+                            <span class="font-bold text-slate-800 text-xs flex items-center gap-1.5">
+                                <i class="fa-solid fa-circle-user text-emerald-500"></i>
+                                ${escapeHtml(post.author || '익명')}
+                            </span>
+                            <span class="text-[10px] text-slate-400">${dateStr}</span>
+                        </div>
+                        <p class="text-xs text-slate-600 pl-5 leading-relaxed">${escapeHtml(post.content || '')}</p>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // 의견 저장 처리
+        feedbackForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const author = feedbackAuthorInput.value.trim();
+            const content = feedbackContentInput.value.trim();
+
+            if (!author || !content) return;
+            if (!isAuthReady) {
+                alert("게시판 연결을 초기화하는 중입니다. 잠시 후 다시 시도해주세요.");
+                return;
+            }
+
+            submitFeedbackBtn.disabled = true;
+            submitFeedbackBtn.innerHTML = `<i class="fa-solid fa-spinner animate-spin"></i> <span>등록 중...</span>`;
+
+            try {
+                await addDoc(feedbackCollectionRef, {
+                    author: author,
+                    content: content,
+                    createdAt: Date.now()
+                });
+
+                // 폼 초기화
+                feedbackContentInput.value = '';
+            } catch (err) {
+                console.error("의견 등록 실패:", err);
+                alert("의견을 등록하는 중에 오류가 발생했습니다.");
+            } finally {
+                submitFeedbackBtn.disabled = false;
+                submitFeedbackBtn.innerHTML = `<i class="fa-solid fa-paper-plane"></i> <span>의견 등록하기</span>`;
+            }
+        });
+
+        // XSS 방지용 HTML 이스케이프 함수
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.innerText = text;
+            return div.innerHTML;
+        }
+
+        // 인증 및 게시판 초기화 실행
+        initAuth();
     </script>
 </body>
 </html>
